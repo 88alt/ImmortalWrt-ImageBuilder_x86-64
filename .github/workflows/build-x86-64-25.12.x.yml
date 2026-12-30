@@ -19,6 +19,20 @@ on:
         description: '请输入 rootfs 分区大小 单位(MB)'
         required: true
         default: '1024'
+      luci_theme:
+        description: "选择默认主题皮肤"
+        required: false
+        default: "Carbon主题"
+        type: choice
+        options:
+          - 'Carbon主题'
+          - 'Argon主题'
+          - 'Aurora极光主题'
+      enable_runinstaller:
+        description: "集成 Run安装器"
+        required: false
+        type: boolean
+        default: true
       enable_store:
         description: "集成 store 商店"
         required: false
@@ -28,7 +42,7 @@ on:
         description: |
           是否编译 Docker 插件
         required: true
-        default: 'yes'
+        default: 'no'
         type: choice
         options:
           - 'yes'
@@ -90,6 +104,76 @@ jobs:
             fi
           fi
       
+      - name: Enable apk untrusted install (25.x)
+        run: |
+          cp -r files-25/. files/
+          echo "✅ 已集成: 固件软件包页面允许安装未签名 apk"
+
+      - name: Select default theme
+        run: |
+          package_profile="${{ github.event.inputs.package_profile }}"
+          if [ "$package_profile" = "default" ]; then
+            pkg_file="shell/apk-custom-packages.sh"
+          else
+            pkg_file="shell/apk-custom-packages_${package_profile}.sh"
+          fi
+          build_script="x86-64/build25.sh"
+          [ -f "$pkg_file" ] || { echo "❌ 未找到插件配置文件: $pkg_file"; exit 1; }
+          append_pkg() {
+            local pkg="$1"
+            if grep -Eq "^[[:space:]]*(CUSTOM_)?PACKAGES=.*[[:space:]]${pkg}([[:space:]]|\")" "$pkg_file" "$build_script"; then
+              echo "ℹ️ $pkg 已包含，跳过重复追加"
+            else
+              echo "CUSTOM_PACKAGES=\"\$CUSTOM_PACKAGES $pkg\"" >> "$pkg_file"
+              echo "✅ 已向 $pkg_file 追加 $pkg"
+            fi
+          }
+          case "${{ github.event.inputs.luci_theme }}" in
+            "Argon主题")
+              append_pkg "luci-theme-argon"
+              BASE=/luci-static/argon
+              ;;
+            "Aurora极光主题")
+              append_pkg "luci-theme-aurora"
+              append_pkg "luci-app-aurora-config"
+              append_pkg "luci-i18n-aurora-config-zh-cn"
+              BASE=/luci-static/aurora
+              ;;
+            *)
+              append_pkg "luci-theme-carbon"
+              BASE=/luci-static/carbon
+              ;;
+          esac
+          {
+            echo '#!/bin/sh'
+            echo "uci set luci.main.mediaurlbase=$BASE"
+            echo 'uci commit luci'
+          } > files/etc/uci-defaults/99-theme.sh
+      - name: Enable Run Installer
+        run: |
+          package_profile="${{ github.event.inputs.package_profile }}"
+          if [ "$package_profile" = "default" ]; then
+            pkg_file="shell/apk-custom-packages.sh"
+          else
+            pkg_file="shell/apk-custom-packages_${package_profile}.sh"
+          fi
+          build_script="x86-64/build25.sh"
+          [ -f "$pkg_file" ] || { echo "❌ 未找到插件配置文件: $pkg_file"; exit 1; }
+          if [ "${{ github.event.inputs.enable_runinstaller }}" == "true" ]; then
+            if grep -Eq '^[[:space:]]*(CUSTOM_)?PACKAGES=.*[[:space:]]luci-app-run([[:space:]]|")' "$pkg_file" "$build_script"; then
+              echo "ℹ️ luci-app-run 已在 $pkg_file 中启用，跳过重复追加"
+            else
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-run"' >> "$pkg_file"
+              echo "✅ 已向 $pkg_file 追加 Run安装器"
+            fi
+          else
+            if grep -Eq '^[[:space:]]*CUSTOM_PACKAGES=.*[[:space:]]luci-app-run([[:space:]]|")' "$pkg_file"; then
+              echo "⚠️ 未启用新增的 Run安装器集成；$pkg_file 原有启用项保留"
+            else
+              echo "❎ 未启用 Run安装器"
+            fi
+          fi
+
       - name: Enable Store integration
         run: |
           if [ "${{ github.event.inputs.enable_store }}" == "true" ]; then
