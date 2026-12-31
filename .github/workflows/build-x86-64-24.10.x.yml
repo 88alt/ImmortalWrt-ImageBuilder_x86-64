@@ -28,7 +28,7 @@ on:
       luci_theme:
         description: "选择默认主题皮肤"
         required: false
-        default: "Carbon主题"
+        default: "Argon主题"
         type: choice
         options:
           - 'Carbon主题'

@@ -33,7 +33,7 @@ on:
       luci_theme:
         description: "选择默认主题皮肤"
         required: false
-        default: "Carbon主题"
+        default: "Argon主题"
         type: choice
         options:
           - 'Carbon主题'
@@ -48,7 +48,7 @@ on:
         description: "集成 store 商店"
         required: false
         type: boolean
-        default: false
+        default: true
       include_docker:
         description: "是否编译 Docker 插件"
         required: true
