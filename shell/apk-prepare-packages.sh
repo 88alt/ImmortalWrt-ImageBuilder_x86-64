@@ -44,6 +44,13 @@ luci-i18n-turboacc-zh-cn-26.309.56377~aeefbdd.apk
 # ============================================================
 
 echo "🔧 正在整理 $TARGET_DIR 中的包（白名单强制模式 + 版本去重兜底）..."
+# apk v3 包是 ADB 格式，不能用 tar 读取，需用 ImageBuilder 自带的 apk 工具（须在 cd 之前定位）
+APK_BIN="${APK_BIN:-$PWD/staging_dir/host/bin/apk}"
+if [ ! -x "$APK_BIN" ]; then
+    echo "❌ 未找到 apk 工具: $APK_BIN" >&2
+    exit 1
+fi
+
 cd "$TARGET_DIR"
 
 if ! ls -- *.apk >/dev/null 2>&1; then
@@ -54,14 +61,15 @@ fi
 
 # 建立全量索引：文件名 \t pkgname \t arch \t pkgver
 index=$(for f in *.apk; do
-    info=$(tar -xzf "$f" -O .PKGINFO 2>/dev/null)
+    # 只取 info: 段里的字段
+    info=$("$APK_BIN" adbdump "$f" 2>/dev/null | awk '/^[^ #]/ {in_info = ($0 == "info:")} in_info')
     if [ -z "$info" ]; then
         echo "⚠️ 跳过无法解析元数据的包: $f" >&2
         continue
     fi
-    pn=$(printf '%s\n' "$info" | sed -n 's/^pkgname[[:space:]]*=[[:space:]]*//p' | head -n1)
-    pv=$(printf '%s\n' "$info" | sed -n 's/^pkgver[[:space:]]*=[[:space:]]*//p'  | head -n1)
-    pa=$(printf '%s\n' "$info" | sed -n 's/^arch[[:space:]]*=[[:space:]]*//p'    | head -n1)
+    pn=$(printf '%s\n' "$info" | sed -n 's/^  name: //p'    | head -n1)
+    pv=$(printf '%s\n' "$info" | sed -n 's/^  version: //p' | head -n1)
+    pa=$(printf '%s\n' "$info" | sed -n 's/^  arch: //p'    | head -n1)
     [ -z "$pn" ] && continue
     printf '%s\t%s\t%s\t%s\n' "$f" "$pn" "$pa" "$pv"
 done)
@@ -126,7 +134,16 @@ printf '%s\n' "$keys" | while IFS="$(printf '\t')" read -r pkgname arch; do
         '$2==pn && $3==ar {print $4"\t"$1}')
     count=$(printf '%s\n' "$lines" | grep -c .)
     if [ "$count" -gt 1 ]; then
-        keep=$(printf '%s\n' "$lines" | sort -t"$(printf '\t')" -k1,1V | tail -n1 | cut -f2)
+        case "$pkgname" in
+            v2ray-geoip|v2ray-geosite)
+                # 版本号是日期但写法不一（位数不同），取前 8 位数字 YYYYMMDD 比较
+                keep=$(printf '%s\n' "$lines" | awk -F'\t' '{d=$1; gsub(/[^0-9]/,"",d); print substr(d,1,8)"\t"$2}' \
+                    | sort -t"$(printf '\t')" -k1,1n | tail -n1 | cut -f2)
+                ;;
+            *)
+                keep=$(printf '%s\n' "$lines" | sort -t"$(printf '\t')" -k1,1V | tail -n1 | cut -f2)
+                ;;
+        esac
         printf '%s\n' "$lines" | cut -f2 | grep -v -F -x "$keep" | xargs -r rm -f --
         echo "🗑️ 已删除 $pkgname($arch) 旧版本，保留: $keep"
     fi
