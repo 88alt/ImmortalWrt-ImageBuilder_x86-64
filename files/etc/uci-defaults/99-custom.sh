@@ -7,6 +7,7 @@ echo "Starting 99-custom.sh at $(date)" >>$LOGFILE
 # 因为本项目中 单网口模式是dhcp模式 直接就能上网并且访问web界面 避免新手每次都要修改/etc/config/network中的静态ip
 # 当你刷机运行后 都调整好了 你完全可以在web页面自行关闭 wan口防火墙的入站数据
 # 具体操作方法：网络——防火墙 在wan的入站数据 下拉选项里选择 拒绝 保存并应用即可。
+# 补充：以上为原说明。单网口现已改为静态IP（见修改点 2），wan 入站默认改为 REJECT
 # 只有当你要用 WAN 口那一侧的设备打开后台或 SSH 时，才改成 'ACCEPT'（例：电脑接在光猫上，访问路由器的 WAN 口 IP）
 # 刷固件、接 LAN 口访问、通过 Tailscale 访问，都不需要改
 uci set firewall.@zone[1].input='REJECT'
