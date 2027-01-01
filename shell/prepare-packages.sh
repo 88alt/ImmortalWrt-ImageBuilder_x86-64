@@ -136,7 +136,16 @@ printf '%s\n' "$keys" | while IFS="$(printf '\t')" read -r pkgname arch; do
         '$2==pn && $4==ar {print $3"\t"$1}')
     count=$(printf '%s\n' "$lines" | grep -c .)
     if [ "$count" -gt 1 ]; then
-        keep=$(printf '%s\n' "$lines" | sort -t"$(printf '\t')" -k1,1V | tail -n1 | cut -f2)
+        case "$pkgname" in
+            v2ray-geoip|v2ray-geosite)
+                # 版本号是日期但写法不一（位数不同），取前 8 位数字 YYYYMMDD 比较
+                keep=$(printf '%s\n' "$lines" | awk -F'\t' '{d=$1; gsub(/[^0-9]/,"",d); print substr(d,1,8)"\t"$2}' \
+                    | sort -t"$(printf '\t')" -k1,1n | tail -n1 | cut -f2)
+                ;;
+            *)
+                keep=$(printf '%s\n' "$lines" | sort -t"$(printf '\t')" -k1,1V | tail -n1 | cut -f2)
+                ;;
+        esac
         printf '%s\n' "$lines" | cut -f2 | grep -v -F -x "$keep" | xargs -r rm -f --
         echo "🗑️ 已删除 $pkgname($arch) 旧版本，保留: $keep"
     fi
