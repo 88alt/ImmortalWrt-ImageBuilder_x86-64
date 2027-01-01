@@ -4,9 +4,19 @@ SELF_IP='__SELF_IP__'
 GW_IP='192.168.2.1'
 LAN_DEV='br-lan'
 
+# 记录首次开机的执行结果：登录欢迎信息可见，也可 cat /etc/ipv6-preset
+note() {
+    echo "IPv6 预置：$1" > /etc/ipv6-preset
+    sed -i '/^IPv6 预置：/d' /etc/banner
+    echo "IPv6 预置：$1" >> /etc/banner
+}
+
 # 有可用的 WAN 网卡则认定为主路由，不执行
 WAN_DEV="$(uci -q get network.wan.device || uci -q get network.wan.ifname)"
-[ -n "$WAN_DEV" ] && [ -e "/sys/class/net/$WAN_DEV" ] && exit 0
+if [ -n "$WAN_DEV" ] && [ -e "/sys/class/net/$WAN_DEV" ]; then
+    note "旁路由设置已跳过（检测到 WAN 口 $WAN_DEV），请检查 LAN DHCP 是否需要关闭"
+    exit 0
+fi
 
 # 锁定 resolv.conf.auto（对应第 9 步，开机后持续生效）
 mkdir -p /etc/hotplug.d/iface
@@ -17,7 +27,10 @@ esac
 EOF
 
 # 已配置过（保留配置升级）则不覆盖现有设置
-uci -q get network.lan6 >/dev/null && exit 0
+if uci -q get network.lan6 >/dev/null; then
+    note "已有 lan6，保留原配置"
+    exit 0
+fi
 
 # 1. 解除 IPv6 禁用
 for f in /proc/sys/net/ipv6/conf/all/disable_ipv6 \
@@ -85,7 +98,9 @@ uci add_list dhcp."$DNS_ID".server='119.29.29.29'
 uci set firewall.@defaults[0].flow_offloading='0'
 uci set firewall.@defaults[0].flow_offloading_hw='0'
 
-uci commit network
-uci commit dhcp
-uci commit firewall
+if uci commit network && uci commit dhcp && uci commit firewall; then
+    note "旁路由 $SELF_IP 首次开机设置已写入"
+else
+    note "旁路由设置保存失败，请检查配置"
+fi
 exit 0
