@@ -109,7 +109,28 @@ jobs:
               exit 1
             fi
           fi
-      
+
+      - name: Add IPv6 defaults
+        run: |
+          p="${{ github.event.inputs.package_profile }}"
+          ip="${{ github.event.inputs.custom_router_ip }}"
+          out="files/etc/uci-defaults/99-ipv6.sh"
+          case "$p" in
+            192.168.2.1)
+              [ "$ip" = "192.168.2.1" ] || { echo "❌ 主路由方案的 IP 应为 192.168.2.1，当前: $ip"; exit 1; }
+              cp ipv6/192.168.2.1.sh "$out"
+              echo "✅ 已集成主路由 IPv6 预置"
+              ;;
+            192.168.2.*)
+              echo "$ip" | grep -Eq '^192\.168\.2\.([2-9]|[1-9][0-9]+)$' || { echo "❌ 旁路由 IP 应为 192.168.2.2 及以后，当前: $ip"; exit 1; }
+              sed "s/__SELF_IP__/$ip/" ipv6/side.sh > "$out"
+              echo "✅ 已集成旁路由 IPv6 预置: 插件方案 $p，IP $ip"
+              ;;
+            *)
+              echo "ℹ️ 方案 $p 不添加 IPv6 预置"
+              ;;
+          esac
+          
       - name: Select default theme
         run: |
           package_profile="${{ github.event.inputs.package_profile }}"
